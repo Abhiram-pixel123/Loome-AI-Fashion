@@ -1,0 +1,14 @@
+# Loome
+
+> Loome is a marketplace of independent tailors, designers and small fashion houses. Every piece is small-batch or made to the customer's measure.
+
+Loome connects shoppers with verified independent ateliers around the world. The site is organized around collections, individual product pages, designer profiles, and an editorial journal about craft.
+
+## Pages
+- [Home](/): Overview of Loome and featured ateliers.
+- [Collections](/collections): Browse published small-batch pieces from independent ateliers.
+- [Designers](/designers): Directory of verified makers and studios on Loome.
+- [Journal](/journal): Editorial notes on craft, materials, and process.
+
+## Optional
+- [Sitemap](/sitemap.xml): Machine-readable index of public pages and products.

@@ -1,0 +1,1 @@
+REVOKE ALL ON FUNCTION public.sync_order_production_stage() FROM PUBLIC, anon, authenticated;
