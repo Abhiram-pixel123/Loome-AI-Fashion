@@ -9,8 +9,7 @@
  */
 import { PrismaClient, type OptionType, type OrderStatus, type SellerType } from '@prisma/client';
 import bcrypt from 'bcryptjs';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { putAtKey } from '../src/services/storage/index.js';
 
 const prisma = new PrismaClient();
 const DAY = 86_400_000;
@@ -154,6 +153,11 @@ const STYLE_OPTIONS: Record<string, [OptionType, string, string, number][]> = {
 };
 
 async function main() {
+  // `--if-empty` (used on deploy) never wipes a database that already has users.
+  if (process.argv.includes('--if-empty') && (await prisma.user.count()) > 0) {
+    console.log('Database already has data; skipping demo seed.');
+    return;
+  }
   console.log('Seeding FICTIONAL development data…');
   await prisma.$transaction([
     prisma.message.deleteMany(), prisma.conversation.deleteMany(), prisma.notification.deleteMany(), prisma.disputeEvidence.deleteMany(), prisma.dispute.deleteMany(),
@@ -246,10 +250,13 @@ async function main() {
   }
 
   // Pending application (for the admin verification queue)
-  const kycDir = path.resolve(process.env.STORAGE_LOCAL_DIR ?? './storage', 'private/kyc');
-  await fs.mkdir(kycDir, { recursive: true });
   const kycKey = 'private/kyc/demo-kyc.pdf';
-  await fs.writeFile(path.resolve(process.env.STORAGE_LOCAL_DIR ?? './storage', kycKey), '%PDF-1.4\n% Fictional demo KYC placeholder document\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  try {
+    await putAtKey(kycKey, Buffer.from('%PDF-1.4\n% Fictional demo KYC placeholder document\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'));
+  } catch (e) {
+    // Not fatal: only the demo applicant's placeholder document would be missing.
+    console.warn('Could not store the demo KYC placeholder file:', (e as Error).message);
+  }
   const pendingUser = await prisma.user.create({ data: { name: 'Lakshmi Iyer', email: 'lakshmi.chennai@example.com', passwordHash: pw, role: 'SELLER', emailVerifiedAt: verified } });
   const kycFile = await prisma.fileObject.create({ data: { ownerId: pendingUser.id, storageKey: kycKey, purpose: 'KYC', visibility: 'PRIVATE', mimeType: 'application/pdf', sizeBytes: 80, originalName: 'demo-kyc.pdf' } });
   await prisma.sellerProfile.create({

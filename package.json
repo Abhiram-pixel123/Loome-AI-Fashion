@@ -7,6 +7,11 @@
     "dev:api": "npm --prefix server run dev",
     "dev:web": "npm --prefix client run dev",
     "test": "npm --prefix server test && npm --prefix client test",
-    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck"
+    "typecheck": "npm --prefix server run typecheck && npm --prefix client run typecheck",
+    "vercel-build": "bash scripts/vercel-build.sh"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
   }
 }

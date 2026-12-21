@@ -8,6 +8,7 @@ LOOME is a fashion marketplace MVP with three roles: customers, verified sellers
 
 - Architecture (Phase 0): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Feature status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
+- Deploying to Vercel: [DEPLOY.md](DEPLOY.md)
 
 ## Requirements
 
@@ -69,7 +70,11 @@ All settings live in `server/.env`. See `.env.example` for the full list. Notes:
 
 Business rules (commission rate, shipping fee and time, return and alteration windows, capacity warning threshold) are set by an admin under **Admin → Settings**, not in code.
 
-## Production build
+## Deploy to Vercel
+
+See [DEPLOY.md](DEPLOY.md): one Vercel project with a Neon Postgres database and a private Blob store. Migrations run on every deploy.
+
+## Production build (other hosts)
 
 ```bash
 npm --prefix server run build && npm --prefix server start
@@ -86,4 +91,4 @@ See the full table in [docs/ROADMAP.md](docs/ROADMAP.md). In short:
 - Emails go to the console. MFA and phone OTP are planned.
 - The Studio preview is a 2D illustration, not 3D. 3D is planned.
 - Seller payouts are recorded manually by an admin.
-- Files are stored on local disk. Cloud storage, image optimization and chat attachments are planned.
+- Files are stored on local disk in development and in a private Vercel Blob store on Vercel. Image optimization and chat attachments are planned.

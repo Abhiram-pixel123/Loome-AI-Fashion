@@ -30,7 +30,7 @@ Status labels:
 | Admin portal (verification, users, sellers, moderation, orders, payments, refunds, disputes, reviews, audit/security, analytics, settings) | Implemented | |
 | AI shopping assistant | Prototype | Gemini when a key is set, rule-based otherwise; both grounded in catalog data and labelled |
 | Seller AI insights, description draft, price suggestion | Prototype | Rule-based from the seller's own data; Gemini drafts text when configured |
-| File storage | Prototype | Local disk with public/private areas. S3-compatible driver Planned |
+| File storage | Implemented | Local disk (development) or a private Vercel Blob store (Vercel). The Blob driver is tested against a fake, not yet a live store |
 | Image optimization / CDN | Planned | |
 | Conversion and funnel analytics | Planned | Current analytics count orders, sales and statuses |
 | Premium seller plans, featured listings, promoted placements | Planned | |

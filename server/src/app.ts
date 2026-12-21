@@ -7,6 +7,7 @@ import path from 'node:path';
 import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
+import { storage, mimeForKey } from './services/storage/index.js';
 import { loadUser } from './middleware/auth.js';
 import { csrf } from './middleware/csrf.js';
 import { apiLimiter } from './middleware/rateLimit.js';
@@ -37,7 +38,23 @@ export function createApp() {
   app.use(cookieParser());
 
   // Public uploaded files only (private files are never served statically).
-  app.use('/files', express.static(path.resolve(env.STORAGE_LOCAL_DIR, 'public'), { maxAge: '7d', index: false, dotfiles: 'deny' }));
+  if (env.STORAGE_DRIVER === 'local') {
+    app.use('/files', express.static(path.resolve(env.STORAGE_LOCAL_DIR, 'public'), { maxAge: '7d', index: false, dotfiles: 'deny' }));
+  } else {
+    // Cloud storage: only keys under public/ can be read here.
+    app.get('/files/*key', async (req, res) => {
+      const rel = ([] as string[]).concat((req.params as { key: string | string[] }).key).join('/');
+      try {
+        const buf = await storage.read(`public/${rel}`);
+        res.setHeader('Content-Type', mimeForKey(rel));
+        res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.send(buf);
+      } catch {
+        res.status(404).end();
+      }
+    });
+  }
 
   app.get('/api/health', async (_req, res) => {
     try {
