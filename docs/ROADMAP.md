@@ -10,7 +10,7 @@ Status labels:
 | Area | Status | Notes |
 |---|---|---|
 | Registration, login, logout, sessions, refresh rotation, lockout, CSRF, RBAC | Implemented | |
-| Email verification and password reset | Prototype | Tokens are real; emails print to the server log (console driver) |
+| Email verification and password reset | Implemented | Sent through the job queue; SMTP driver for real email, console driver in development |
 | MFA (TOTP / phone OTP) | Planned | Schema and session model leave room for it |
 | Seller onboarding, KYC upload, admin review, verified badge | Implemented | Admin decides manually; no automated KYC provider |
 | Marketplace, filters, search, product page, designer discovery | Implemented | |
@@ -30,8 +30,10 @@ Status labels:
 | Admin portal (verification, users, sellers, moderation, orders, payments, refunds, disputes, reviews, audit/security, analytics, settings) | Implemented | |
 | AI shopping assistant | Prototype | Gemini when a key is set, rule-based otherwise; both grounded in catalog data and labelled |
 | Seller AI insights, description draft, price suggestion | Prototype | Rule-based from the seller's own data; Gemini drafts text when configured |
-| File storage | Implemented | Local disk (development) or a private Vercel Blob store (Vercel). The Blob driver is tested against a fake, not yet a live store |
-| Image optimization / CDN | Planned | |
+| File storage | Implemented | Local disk (development), any S3-compatible bucket (tested against an S3 emulator), or Vercel Blob |
+| Horizontal scaling | Implemented | Stateless API servers behind nginx; Redis for rate limits, cache and job queue; separate workers; tested with 3 servers and a server failure under load (docs/SCALING.md) |
+| Monitoring | Implemented | Liveness/readiness probes, Prometheus metrics, request IDs in logs |
+| Image optimization / CDN | Planned | Long-lived cache headers are in place for a CDN |
 | Conversion and funnel analytics | Planned | Current analytics count orders, sales and statuses |
 | Premium seller plans, featured listings, promoted placements | Planned | |
 | Mobile apps | Prototype | Installable web app (Android and iPhone), native Android APK built on GitHub, iOS project ready (needs an Apple Developer account to install). Not yet in Google Play or the App Store |

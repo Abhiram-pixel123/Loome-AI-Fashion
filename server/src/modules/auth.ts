@@ -2,7 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { env, isProd } from '../config/env.js';
+import { env, isProd, secureCookies } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
 import { ah } from '../lib/http.js';
 import { badRequest, conflict, unauthorized } from '../lib/errors.js';
@@ -46,7 +46,7 @@ const loginSchema = z.object({
 });
 
 function cookieOpts(maxAgeMs: number, path = '/') {
-  return { httpOnly: true, secure: isProd, sameSite: 'lax' as const, maxAge: maxAgeMs, path };
+  return { httpOnly: true, secure: secureCookies, sameSite: 'lax' as const, maxAge: maxAgeMs, path };
 }
 
 async function issueSession(req: Request, res: Response, userId: string, role: string) {

@@ -1,0 +1,65 @@
+# Tests and container builds on every push and pull request.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: loome, POSTGRES_PASSWORD: loome, POSTGRES_DB: loome_test }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U loome" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run: { shell: bash, working-directory: server }
+    env:
+      TEST_DATABASE_URL: postgresql://loome:loome@localhost:5432/loome_test
+      TEST_REDIS_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+
+  client:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { shell: bash, working-directory: client }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm run build
+      - run: npx vitest run
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the API image
+        run: docker build -t loome-api ./server
+      - name: Build the web image
+        run: docker build -t loome-web ./client
+      - name: Check the nginx config renders and is valid
+        run: |
+          docker network create t
+          docker run -d --name api --network t --network-alias api loome-api sh -c 'sleep 60' || true
+          docker run --rm --network t -e API_UPSTREAM=api:4000 loome-web sh -c '/docker-entrypoint.d/20-envsubst-on-templates.sh && nginx -t'

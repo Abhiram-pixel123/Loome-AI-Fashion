@@ -21,12 +21,35 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
   // Storage
-  STORAGE_DRIVER: z.enum(['local', 'vercel-blob']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3', 'vercel-blob']).default('local'),
+  // S3-compatible storage (AWS S3, Cloudflare R2, MinIO). The bucket stays private; files are served through the API.
+  S3_BUCKET: z.string().default(''),
+  S3_REGION: z.string().default('auto'),
+  S3_ENDPOINT: z.string().default(''),
+  S3_ACCESS_KEY_ID: z.string().default(''),
+  S3_SECRET_ACCESS_KEY: z.string().default(''),
+  S3_FORCE_PATH_STYLE: z.enum(['true', 'false']).default('false'),
   STORAGE_LOCAL_DIR: z.string().default('./storage'),
   // Vercel Functions accept request bodies up to 4.5 MB.
   MAX_UPLOAD_MB: z.coerce.number().default(process.env.VERCEL ? 4 : 5),
   // Email
-  EMAIL_DRIVER: z.enum(['console']).default('console'),
+  EMAIL_DRIVER: z.enum(['console', 'smtp']).default('console'),
+  SMTP_URL: z.string().default(''), // e.g. smtps://user:pass@smtp.example.com:465
+  // Scaling: Redis holds shared rate limits, the response cache and the job queue.
+  // Leave empty for single-process development (in-memory fallbacks, jobs run inline).
+  REDIS_URL: z.string().default(''),
+  // Role of this process: api (HTTP only), worker (background jobs only) or all (both, for development).
+  PROCESS_ROLE: z.enum(['api', 'worker', 'all']).default('all'),
+  // Requests per client IP. Raise behind a CDN/proxy that already filters abuse, or for load tests.
+  RATE_LIMIT_API_PER_MIN: z.coerce.number().int().min(1).default(300),
+  RATE_LIMIT_AUTH_PER_15MIN: z.coerce.number().int().min(1).default(20),
+  RATE_LIMIT_AI_PER_MIN: z.coerce.number().int().min(1).default(15),
+  CACHE_TTL_SECONDS: z.coerce.number().int().min(0).default(60),
+  // Bearer token for GET /metrics (Prometheus). Empty = metrics endpoint disabled.
+  METRICS_TOKEN: z.string().default(''),
+  // Secure (HTTPS-only) cookies. Defaults to on in production; turn off only for plain-HTTP local testing.
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).optional(),
   EMAIL_FROM: z.string().default('LOOME <no-reply@loome.local>'),
 });
 
@@ -38,6 +61,7 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === 'production';
+export const secureCookies = env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProd;
 
 export const demoPaymentsAllowed = !isProd || env.ALLOW_DEMO_PAYMENTS === 'true';
 if (env.PAYMENT_PROVIDER === 'mock' && !demoPaymentsAllowed) {

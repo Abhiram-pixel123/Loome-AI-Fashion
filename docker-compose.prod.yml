@@ -1,0 +1,137 @@
+# LOOME production-style stack on one machine (or any Docker host):
+#   cp .env.production.example .env.production   # then fill in secrets
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   open http://localhost:8080
+# Scale API servers:  docker compose -f docker-compose.prod.yml --env-file .env.production up -d --scale api=5
+#
+#   browser ──► web (nginx: app files + load balancer) ──► api x3 ──► postgres
+#                                                            │   └──► redis (cache, rate limits, job queue)
+#                                                            └──► minio (S3 file storage)
+#   worker (background jobs) ──► postgres, redis, minio, email
+
+x-app-env: &app-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://loome:${POSTGRES_PASSWORD}@postgres:5432/loome
+  DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-10}
+  REDIS_URL: redis://redis:6379
+  AUTH_SECRET: ${AUTH_SECRET}
+  CLIENT_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+  ALLOW_DEMO_PAYMENTS: ${ALLOW_DEMO_PAYMENTS:-false}
+  PAYMENT_API_KEY: ${PAYMENT_API_KEY:-}
+  PAYMENT_SECRET: ${PAYMENT_SECRET:-}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  STORAGE_DRIVER: s3
+  S3_BUCKET: loome
+  S3_REGION: us-east-1
+  S3_ENDPOINT: http://minio:9000
+  S3_FORCE_PATH_STYLE: "true"
+  S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+  S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+  EMAIL_DRIVER: ${EMAIL_DRIVER:-console}
+  SMTP_URL: ${SMTP_URL:-}
+  EMAIL_FROM: ${EMAIL_FROM:-LOOME <no-reply@loome.local>}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: loome
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: loome
+    command: ["postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U loome -d loome"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Persist the job queue; evict nothing (BullMQ needs noeviction).
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # One-off: create the private bucket.
+  minio-setup:
+    image: minio/mc:latest
+    depends_on:
+      minio: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c", "mc alias set local http://minio:9000 \"$$MINIO_ROOT_USER\" \"$$MINIO_ROOT_PASSWORD\" && mc mb --ignore-existing local/loome && mc anonymous set none local/loome"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+
+  # One-off: apply database migrations (and load fictional demo data into an empty database if asked).
+  migrate:
+    build: { context: ./server, target: tools }
+    environment:
+      <<: *app-env
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+    command: ["/bin/sh", "-c", "npx prisma migrate deploy && if [ \"$$SEED_DEMO_DATA\" = true ]; then npx tsx prisma/seed.ts --if-empty; fi"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      minio-setup: { condition: service_completed_successfully }
+
+  api:
+    build: { context: ./server, target: runtime }
+    image: loome-api:latest
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    deploy:
+      replicas: ${API_REPLICAS:-3}
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    restart: unless-stopped
+
+  worker:
+    image: loome-api:latest
+    environment:
+      <<: *app-env
+      PROCESS_ROLE: worker
+    depends_on:
+      api: { condition: service_started }
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    healthcheck: { disable: true }
+    restart: unless-stopped
+
+  web:
+    build: { context: ./client }
+    ports: ["${WEB_PORT:-8080}:80"]
+    depends_on:
+      api: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:

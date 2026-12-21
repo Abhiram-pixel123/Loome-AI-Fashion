@@ -8,6 +8,11 @@ import { env } from './config/env.js';
 import { logger } from './lib/logger.js';
 import { prisma } from './lib/prisma.js';
 import { storage, mimeForKey } from './services/storage/index.js';
+import { randomUUID } from 'node:crypto';
+import { redis } from './lib/redis.js';
+import { httpMetrics, registry } from './lib/metrics.js';
+import { invalidateOnWrite } from './lib/cache.js';
+import { safeEqual } from './lib/crypto.js';
 import { loadUser } from './middleware/auth.js';
 import { csrf } from './middleware/csrf.js';
 import { apiLimiter } from './middleware/rateLimit.js';
@@ -29,7 +34,39 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cors({ origin: env.CLIENT_ORIGIN, credentials: true }));
-  if (env.NODE_ENV !== 'test') app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/api/health' } }));
+  // Request IDs: reuse the load balancer's X-Request-Id or create one, return it, and log it with every line.
+  app.use((req, res, next) => {
+    const id = (req.headers['x-request-id'] as string | undefined)?.slice(0, 100) || randomUUID();
+    req.headers['x-request-id'] = id;
+    res.setHeader('X-Request-Id', id);
+    next();
+  });
+  app.use(httpMetrics);
+  if (env.NODE_ENV !== 'test') {
+    app.use(pinoHttp({
+      logger,
+      genReqId: (req) => req.headers['x-request-id'] as string,
+      autoLogging: { ignore: (req) => ['/api/health', '/api/live', '/api/ready', '/metrics'].includes(req.url ?? '') },
+    }));
+  }
+
+  // Liveness: the process is up. Readiness: it can reach its dependencies (load balancers route on this).
+  app.get('/api/live', (_req, res) => { res.json({ ok: true }); });
+  app.get('/api/ready', async (_req, res) => {
+    const checks: Record<string, 'up' | 'down' | 'not configured'> = { db: 'down', redis: redis ? 'down' : 'not configured' };
+    try { await prisma.$queryRaw`SELECT 1`; checks.db = 'up'; } catch { /* reported below */ }
+    if (redis) { try { await redis.ping(); checks.redis = 'up'; } catch { /* reported below */ } }
+    const ok = !Object.values(checks).includes('down');
+    res.status(ok ? 200 : 503).json({ ok, checks });
+  });
+
+  // Prometheus metrics for this process, protected by a bearer token.
+  app.get('/metrics', async (req, res) => {
+    const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+    if (!env.METRICS_TOKEN || !safeEqual(token, env.METRICS_TOKEN)) { res.status(404).end(); return; }
+    res.setHeader('Content-Type', registry.contentType);
+    res.send(await registry.metrics());
+  });
 
   // Webhook needs the raw body, so it is mounted before the JSON parser and CSRF.
   app.use('/api/payments/webhook', webhookRouter);
@@ -69,11 +106,12 @@ export function createApp() {
   app.use('/api/auth', auth);
   app.use('/api', catalog); // /categories /products /designers /fabrics
   app.use('/api/me', customer); // profile, addresses, measurements, favorites, cart, quotes, notifications
-  app.use('/api/orders', orders);
-  app.use('/api/payments', payments);
+  // Writes here can change listings, stock, ratings or capacity, so they refresh the catalog cache.
+  app.use('/api/orders', invalidateOnWrite('catalog'), orders);
+  app.use('/api/payments', invalidateOnWrite('catalog'), payments);
   app.use('/api/messages', messages);
-  app.use('/api/seller', seller);
-  app.use('/api/admin', admin);
+  app.use('/api/seller', invalidateOnWrite('catalog'), seller);
+  app.use('/api/admin', invalidateOnWrite('catalog'), admin);
   app.use('/api/uploads', uploads);
   app.use('/api/ai', ai);
 

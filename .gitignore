@@ -5,3 +5,5 @@ server/storage/
 server/storage-test/
 *.log
 .DS_Store
+.env.production
+dump.rdb

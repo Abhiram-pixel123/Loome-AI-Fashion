@@ -9,6 +9,9 @@ export default defineConfig({
       AUTH_SECRET: 'test-secret-test-secret-test-secret-123',
       STORAGE_LOCAL_DIR: './storage-test',
       PAYMENT_PROVIDER: 'mock',
+      CACHE_TTL_SECONDS: '0', // the cache is tested on its own in scale.test.ts
+      METRICS_TOKEN: 'test-metrics-token',
+      REDIS_URL: '', // redis.test.ts opts in with TEST_REDIS_URL
     },
     fileParallelism: false,
     testTimeout: 30_000,

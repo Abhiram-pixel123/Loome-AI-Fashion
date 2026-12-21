@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { randomToken, safeEqual } from '../lib/crypto.js';
-import { isProd } from '../config/env.js';
+import { secureCookies } from '../config/env.js';
 import { forbidden } from '../lib/errors.js';
 
 export const CSRF_COOKIE = 'loome_csrf';
@@ -15,7 +15,7 @@ export function csrf(req: Request, res: Response, next: NextFunction) {
   let token = req.cookies?.[CSRF_COOKIE];
   if (!token) {
     token = randomToken(24);
-    res.cookie(CSRF_COOKIE, token, { sameSite: 'lax', secure: isProd, httpOnly: false, path: '/' });
+    res.cookie(CSRF_COOKIE, token, { sameSite: 'lax', secure: secureCookies, httpOnly: false, path: '/' });
   }
   if (SAFE.has(req.method)) return next();
   if (req.headers.authorization?.startsWith('Bearer ')) return next();

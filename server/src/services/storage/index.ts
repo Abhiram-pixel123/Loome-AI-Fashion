@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { env } from '../../config/env.js';
 import { put as blobPut, get as blobGet } from '@vercel/blob';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 export type Visibility = 'PUBLIC' | 'PRIVATE';
 
@@ -67,16 +68,49 @@ class VercelBlobStorage implements StorageDriver {
   }
 }
 
+/** Any S3-compatible service: AWS S3, Cloudflare R2, MinIO, DigitalOcean Spaces... The bucket stays private. */
+class S3Storage implements StorageDriver {
+  client = new S3Client({
+    region: env.S3_REGION,
+    endpoint: env.S3_ENDPOINT || undefined,
+    forcePathStyle: env.S3_FORCE_PATH_STYLE === 'true',
+    credentials: env.S3_ACCESS_KEY_ID ? { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY } : undefined,
+  });
+  async put(buf: Buffer, ext: string, visibility: Visibility, folder: string) {
+    const key = `${visibility.toLowerCase()}/${folder}/${crypto.randomUUID()}.${ext}`;
+    await this.putKey(key, buf);
+    return key;
+  }
+  async putKey(key: string, buf: Buffer) {
+    assertSafeKey(key);
+    await this.client.send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: buf, ContentType: mimeForKey(key) }));
+  }
+  async read(key: string) {
+    assertSafeKey(key);
+    try {
+      const r = await this.client.send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+      return Buffer.from(await r.Body!.transformToByteArray());
+    } catch (e) {
+      if ((e as { name?: string }).name === 'NoSuchKey') throw Object.assign(new Error('Not found'), { code: 'ENOENT' });
+      throw e;
+    }
+  }
+  publicUrl(key: string) {
+    return `/files/${key.replace(/^public\//, '')}`;
+  }
+}
+
 /** Write an object at a fixed key (used by the seed script). */
 export async function putAtKey(key: string, buf: Buffer) {
-  if (storage instanceof VercelBlobStorage) return storage.putKey(key, buf);
+  if (storage instanceof VercelBlobStorage || storage instanceof S3Storage) return storage.putKey(key, buf);
   const root = path.resolve(env.STORAGE_LOCAL_DIR);
   const full = path.join(root, key);
   await fs.mkdir(path.dirname(full), { recursive: true });
   await fs.writeFile(full, buf);
 }
 
-export const storage: StorageDriver = env.STORAGE_DRIVER === 'vercel-blob' ? new VercelBlobStorage() : new LocalStorage();
+export const storage: StorageDriver =
+  env.STORAGE_DRIVER === 's3' ? new S3Storage() : env.STORAGE_DRIVER === 'vercel-blob' ? new VercelBlobStorage() : new LocalStorage();
 
 /** Magic-byte sniffing so a renamed .exe cannot pass as an image. */
 export function sniffType(buf: Buffer): { mime: string; ext: string } | null {

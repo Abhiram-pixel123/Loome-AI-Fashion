@@ -375,6 +375,7 @@ model SellerProfile {
 
   @@index([status, isVerified])
   @@index([city])
+  @@index([businessName(ops: raw("gin_trgm_ops"))], type: Gin, map: "seller_profiles_business_name_trgm_idx")
   @@map("seller_profiles")
 }
 
@@ -507,6 +508,10 @@ model Product {
   @@index([status, categoryId])
   @@index([sellerId, status])
   @@index([basePrice])
+  @@index([status, createdAt])
+  @@index([status, ratingAvg])
+  // Fast case-insensitive search (ILIKE) on titles; needs the pg_trgm extension (see migration).
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "products_title_trgm_idx")
   @@map("products")
 }
 
@@ -653,6 +658,7 @@ model Order {
   @@index([customerId, createdAt])
   @@index([sellerId, status])
   @@index([status])
+  @@index([sellerId, createdAt])
   @@map("orders")
 }
 
@@ -727,7 +733,7 @@ model Payment {
   refunds           Refund[]
 
   @@index([userId, createdAt])
-  @@index([status])
+  @@index([status, createdAt])
   @@map("payments")
 }
 
@@ -766,6 +772,7 @@ model SellerSettlement {
   order            Order            @relation(fields: [orderId], references: [id])
 
   @@index([sellerId, status])
+  @@index([status, eligibleAt])
   @@map("seller_settlements")
 }
 
@@ -883,6 +890,7 @@ model Notification {
   user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
+  @@index([userId, createdAt])
   @@map("notifications")
 }
 
@@ -918,6 +926,7 @@ model AuditLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+  @@index([action, createdAt])
   @@map("audit_logs")
 }
 

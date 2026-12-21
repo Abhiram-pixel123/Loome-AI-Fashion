@@ -8,7 +8,8 @@ LOOME is a fashion marketplace MVP with three roles: customers, verified sellers
 
 - Architecture (Phase 0): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Feature status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
-- Deploying to Vercel: [DEPLOY.md](DEPLOY.md)
+- Scaling and production stack (Docker, Redis, workers, load test): [docs/SCALING.md](docs/SCALING.md)
+- Deploying to Vercel (optional): [DEPLOY.md](DEPLOY.md)
 - Android and iPhone apps: [MOBILE.md](MOBILE.md)
 
 ## Requirements
@@ -71,7 +72,17 @@ All settings live in `server/.env`. See `.env.example` for the full list. Notes:
 
 Business rules (commission rate, shipping fee and time, return and alteration windows, capacity warning threshold) are set by an admin under **Admin → Settings**, not in code.
 
-## Deploy to Vercel
+## Production stack (Docker)
+
+```bash
+cp .env.production.example .env.production   # fill in secrets
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+# http://localhost:8080 · scale with --scale api=6
+```
+
+nginx load-balances three API servers. A worker handles background jobs, and PostgreSQL, Redis and S3-compatible storage (MinIO) hold the shared state. See [docs/SCALING.md](docs/SCALING.md) for the architecture and load-test results.
+
+## Deploy to Vercel (optional)
 
 See [DEPLOY.md](DEPLOY.md): one Vercel project with a Neon Postgres database and a private Blob store. Migrations run on every deploy.
 

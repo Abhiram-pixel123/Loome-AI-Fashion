@@ -1,3 +1,4 @@
+import { cacheGet } from '../lib/cache.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
@@ -31,7 +32,7 @@ const sellerPublicSelect = {
   capacity: { select: { avgProductionDays: true } },
 } satisfies Prisma.SellerProfileSelect;
 
-router.get('/categories', ah(async (_req, res) => {
+router.get('/categories', cacheGet('catalog'), ah(async (_req, res) => {
   const categories = await prisma.category.findMany({
     where: { isActive: true },
     orderBy: { sortOrder: 'asc' },
@@ -40,7 +41,7 @@ router.get('/categories', ah(async (_req, res) => {
   res.json({ categories });
 }));
 
-router.get('/fabrics', ah(async (_req, res) => {
+router.get('/fabrics', cacheGet('catalog'), ah(async (_req, res) => {
   res.json({ fabrics: await prisma.fabric.findMany({ orderBy: { name: 'asc' } }), colors: await prisma.color.findMany({ orderBy: { name: 'asc' } }) });
 }));
 
@@ -62,7 +63,7 @@ const listQuery = z.object({
   pageSize: z.coerce.number().optional(),
 });
 
-router.get('/products', validate(listQuery, 'query'), ah(async (req, res) => {
+router.get('/products', cacheGet('catalog'), validate(listQuery, 'query'), ah(async (req, res) => {
   const f = q<z.infer<typeof listQuery>>(req);
   const { skip, take, page, pageSize } = paginate(f, 48);
   const and: Prisma.ProductWhereInput[] = [publicProductWhere];
@@ -109,12 +110,12 @@ router.get('/products', validate(listQuery, 'query'), ah(async (req, res) => {
   res.json({ items, total, page, pageSize });
 }));
 
-router.get('/products/cities', ah(async (_req, res) => {
+router.get('/products/cities', cacheGet('catalog'), ah(async (_req, res) => {
   const rows = await prisma.sellerProfile.findMany({ where: { status: 'APPROVED' }, distinct: ['city'], select: { city: true }, orderBy: { city: 'asc' } });
   res.json({ cities: rows.map((r) => r.city) });
 }));
 
-router.get('/products/:idOrSlug', ah(async (req, res) => {
+router.get('/products/:idOrSlug', cacheGet('catalog'), ah(async (req, res) => {
   const key = String(req.params.idOrSlug);
   const isUuid = /^[0-9a-f-]{36}$/i.test(key);
   const product = await prisma.product.findFirst({
@@ -159,7 +160,7 @@ const designerQuery = z.object({
   pageSize: z.coerce.number().optional(),
 });
 
-router.get('/designers', validate(designerQuery, 'query'), ah(async (req, res) => {
+router.get('/designers', cacheGet('catalog'), validate(designerQuery, 'query'), ah(async (req, res) => {
   const f = q<z.infer<typeof designerQuery>>(req);
   const { skip, take, page, pageSize } = paginate(f, 48);
   const and: Prisma.SellerProfileWhereInput[] = [{ status: 'APPROVED', deletedAt: null }];
@@ -191,7 +192,7 @@ router.get('/designers', validate(designerQuery, 'query'), ah(async (req, res) =
   res.json({ items, total, page, pageSize });
 }));
 
-router.get('/designers/:slug', ah(async (req, res) => {
+router.get('/designers/:slug', cacheGet('catalog'), ah(async (req, res) => {
   const seller = await prisma.sellerProfile.findFirst({
     where: { slug: String(req.params.slug), status: 'APPROVED', deletedAt: null },
     select: { ...sellerPublicSelect, userId: false, portfolio: { orderBy: { sortOrder: 'asc' } } },

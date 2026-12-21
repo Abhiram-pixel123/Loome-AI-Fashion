@@ -1,0 +1,8 @@
+{
+  "name": "loome-loadtest",
+  "private": true,
+  "type": "module",
+  "description": "Browsing load test for a running LOOME stack",
+  "scripts": { "browse": "node browse.mjs" },
+  "dependencies": { "autocannon": "^9.0.0" }
+}
