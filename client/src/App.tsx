@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Link, Navigate, RouterProvider } from 'react-router';
-import { BarChart3, BadgeCheck, Boxes, FileText, Gauge, IndianRupee, LayoutDashboard, MessageCircle, Package, Receipt, Scale, Settings, ShieldCheck, ShoppingBag, Star, Store, User, Users, Wallet } from 'lucide-react';
+import { BarChart3, BadgeCheck, Boxes, FileText, Gauge, IndianRupee, KeyRound, LayoutDashboard, MessageCircle, Package, Receipt, Scale, Settings, ShieldCheck, ShoppingBag, Star, Store, User, Users, Wallet } from 'lucide-react';
 import { PublicLayout } from './layouts/PublicLayout';
 import { DashboardLayout, type NavItem } from './layouts/DashboardLayout';
 import { RequireRole } from './auth/RequireRole';
@@ -20,6 +20,7 @@ const Checkout = lazy(() => import('./pages/Checkout'));
 const Orders = lazy(() => import('./pages/Orders'));
 const OrderDetail = lazy(() => import('./pages/OrderDetail'));
 const Profile = lazy(() => import('./pages/Profile'));
+const AccountSecurity = lazy(() => import('./pages/Profile').then((m) => ({ default: m.SecurityPage })));
 const Favorites = lazy(() => import('./pages/Favorites'));
 const Messages = lazy(() => import('./pages/Messages'));
 const Auth = { Login: lazy(() => import('./pages/Auth').then((m) => ({ default: m.Login }))), Register: lazy(() => import('./pages/Auth').then((m) => ({ default: m.Register }))), Verify: lazy(() => import('./pages/Auth').then((m) => ({ default: m.VerifyEmail }))), Forgot: lazy(() => import('./pages/Auth').then((m) => ({ default: m.ForgotPassword }))), Reset: lazy(() => import('./pages/Auth').then((m) => ({ default: m.ResetPassword }))) };
@@ -44,13 +45,14 @@ const SELLER_NAV: NavItem[] = [
   { to: '/seller/inventory', label: 'Inventory', icon: Boxes }, { to: '/seller/quotes', label: 'Quotes', icon: FileText }, { to: '/seller/capacity', label: 'Capacity', icon: Gauge },
   { to: '/seller/customers', label: 'Customers', icon: Users }, { to: '/seller/earnings', label: 'Earnings', icon: Wallet }, { to: '/seller/analytics', label: 'Analytics', icon: BarChart3 },
   { to: '/seller/reviews', label: 'Reviews', icon: Star }, { to: '/seller/messages', label: 'Messages', icon: MessageCircle }, { to: '/seller/profile', label: 'Profile & verification', icon: User },
+  { to: '/seller/security', label: 'Sign-in security', icon: KeyRound },
 ];
 const ADMIN_NAV: NavItem[] = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true }, { to: '/admin/verification', label: 'Verification', icon: BadgeCheck }, { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/sellers', label: 'Sellers', icon: Store }, { to: '/admin/products', label: 'Products', icon: ShoppingBag }, { to: '/admin/orders', label: 'Orders', icon: Package },
   { to: '/admin/payments', label: 'Payments', icon: IndianRupee }, { to: '/admin/refunds', label: 'Refunds & payouts', icon: Receipt }, { to: '/admin/disputes', label: 'Disputes', icon: Scale },
   { to: '/admin/reviews', label: 'Reviews', icon: Star }, { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 }, { to: '/admin/audit-logs', label: 'Audit & security', icon: ShieldCheck },
-  { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/settings', label: 'Settings', icon: Settings }, { to: '/admin/security', label: 'My sign-in security', icon: KeyRound },
 ];
 
 function NotFound({ forbidden }: { forbidden?: boolean }) {
@@ -103,7 +105,7 @@ const router = createBrowserRouter([
         { path: 'inventory', element: S(<Seller.Inventory />) }, { path: 'orders', element: S(<Seller.Orders />) }, { path: 'orders/:id', element: S(<OrderDetail />) },
         { path: 'customers', element: S(<Seller.Customers />) }, { path: 'earnings', element: S(<Seller.Earnings />) }, { path: 'analytics', element: S(<Seller.Analytics />) },
         { path: 'capacity', element: S(<Seller.Capacity />) }, { path: 'quotes', element: S(<Seller.Quotes />) }, { path: 'reviews', element: S(<Seller.Reviews />) },
-        { path: 'messages', element: S(<Messages />) }, { path: 'profile', element: S(<Seller.Profile />) },
+        { path: 'messages', element: S(<Messages />) }, { path: 'profile', element: S(<Seller.Profile />) }, { path: 'security', element: S(<AccountSecurity />) },
       ],
     }],
   },
@@ -116,7 +118,7 @@ const router = createBrowserRouter([
         { path: 'verification', element: S(<Admin.Verification />) }, { path: 'products', element: S(<Admin.Products />) }, { path: 'orders', element: S(<Admin.Orders />) },
         { path: 'orders/:id', element: S(<OrderDetail />) }, { path: 'payments', element: S(<Admin.Payments />) }, { path: 'refunds', element: S(<Admin.Refunds />) },
         { path: 'disputes', element: S(<Admin.Disputes />) }, { path: 'reviews', element: S(<Admin.Reviews />) }, { path: 'analytics', element: S(<Admin.Analytics />) },
-        { path: 'audit-logs', element: S(<Admin.Audit />) }, { path: 'settings', element: S(<Admin.Settings />) },
+        { path: 'audit-logs', element: S(<Admin.Audit />) }, { path: 'settings', element: S(<Admin.Settings />) }, { path: 'security', element: S(<AccountSecurity />) },
       ],
     }],
   },

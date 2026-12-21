@@ -8,6 +8,10 @@ const schema = z.object({
   // On Vercel the web app and API share one origin; CLIENT_ORIGIN only matters for cross-origin setups.
   CLIENT_ORIGIN: z.string().default(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:5173'),
   AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
+  // Two-step sign-in: roles that must turn it on before using their area (comma separated; empty = optional for all).
+  MFA_REQUIRED_ROLES: z.string().default('ADMIN'),
+  // Key for encrypting authenticator secrets at rest (defaults to one derived from AUTH_SECRET).
+  MFA_ENCRYPTION_KEY: z.string().default(''),
   ACCESS_TOKEN_TTL_MIN: z.coerce.number().default(15),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().default(7),
   // Payments
@@ -61,6 +65,7 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProd = env.NODE_ENV === 'production';
+export const mfaRequiredRoles = env.MFA_REQUIRED_ROLES.split(',').map((r) => r.trim().toUpperCase()).filter(Boolean);
 export const secureCookies = env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : isProd;
 
 export const demoPaymentsAllowed = !isProd || env.ALLOW_DEMO_PAYMENTS === 'true';

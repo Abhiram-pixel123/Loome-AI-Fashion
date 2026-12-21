@@ -44,15 +44,30 @@ router.post('/', upload.single('file'), ah(async (req, res) => {
   res.status(201).json({ id: file.id, url: rule.private ? `/api/uploads/${file.id}` : storage.publicUrl(key), visibility: file.visibility });
 }));
 
-/** Private files are streamed only to their owner or an admin (KYC access is audited). */
+/** True when the file is attached to a chat message in a conversation this user is part of. */
+async function inUsersConversation(fileId: string, userId: string) {
+  const n = await prisma.message.count({
+    where: { attachmentFileId: fileId, conversation: { OR: [{ customerId: userId }, { seller: { userId } }] } },
+  });
+  return n > 0;
+}
+
+/**
+ * Private files are streamed only to their owner, an admin (KYC access is audited),
+ * or, for chat photos, the other person in that conversation.
+ */
 router.get('/:id', ah(async (req, res) => {
   const file = await prisma.fileObject.findUnique({ where: { id: String(req.params.id) } });
   if (!file) throw notFound('File');
-  if (file.ownerId !== req.user!.id && req.user!.role !== 'ADMIN') throw notFound('File');
-  if (file.purpose === 'KYC' && req.user!.role === 'ADMIN') await audit(req.user!.id, 'KYC_FILE_ACCESSED', 'file', file.id, {}, req.ip);
+  const allowed = file.ownerId === req.user!.id || req.user!.role === 'ADMIN' || (file.purpose === 'CHAT' && (await inUsersConversation(file.id, req.user!.id)));
+  if (!allowed) throw notFound('File');
+  if (req.user!.role === 'ADMIN' && file.ownerId !== req.user!.id) {
+    await audit(req.user!.id, file.purpose === 'KYC' ? 'KYC_FILE_ACCESSED' : 'PRIVATE_FILE_ACCESSED', 'file', file.id, { purpose: file.purpose }, req.ip);
+  }
   const buf = await storage.read(file.storageKey);
   res.setHeader('Content-Type', file.mimeType);
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Content-Disposition', `inline; filename="${file.originalName}"`);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.send(buf);
 }));

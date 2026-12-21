@@ -15,7 +15,7 @@ function csrfToken() {
 }
 
 let refreshing: Promise<boolean> | null = null;
-async function refresh() {
+export async function refresh() {
   refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': csrfToken() } })
     .then(async (r) => r.ok && !!(await r.json().catch(() => null))?.user)
     .catch(() => false)

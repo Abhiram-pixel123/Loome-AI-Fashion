@@ -1,9 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import type { Role } from '@prisma/client';
-import { env } from '../config/env.js';
+import { env, mfaRequiredRoles } from '../config/env.js';
 import { prisma } from '../lib/prisma.js';
-import { forbidden, unauthorized } from '../lib/errors.js';
+import { AppError, forbidden, unauthorized } from '../lib/errors.js';
 
 export interface AuthUser {
   id: string;
@@ -12,6 +12,7 @@ export interface AuthUser {
   name: string;
   emailVerified: boolean;
   sellerId?: string | null;
+  mfaEnabled?: boolean;
 }
 
 declare global {
@@ -42,7 +43,7 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
     const payload = jwt.verify(token, env.AUTH_SECRET, { audience: 'loome-api', issuer: 'loome' }) as { sub: string };
     const user = await prisma.user.findFirst({
       where: { id: payload.sub, deletedAt: null, status: 'ACTIVE' },
-      select: { id: true, role: true, email: true, name: true, emailVerifiedAt: true, sellerProfile: { select: { id: true } } },
+      select: { id: true, role: true, email: true, name: true, emailVerifiedAt: true, mfaEnabled: true, sellerProfile: { select: { id: true } } },
     });
     if (user) {
       req.user = {
@@ -52,6 +53,7 @@ export async function loadUser(req: Request, _res: Response, next: NextFunction)
         name: user.name,
         emailVerified: !!user.emailVerifiedAt,
         sellerId: user.sellerProfile?.id ?? null,
+        mfaEnabled: user.mfaEnabled,
       };
     }
   } catch {
@@ -70,6 +72,9 @@ export const requireRole =
   (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) return next(unauthorized());
     if (!roles.includes(req.user.role)) return next(forbidden());
+    // Roles listed in MFA_REQUIRED_ROLES must finish two-step sign-in setup before using their area.
+    if (mfaRequiredRoles.includes(req.user.role) && !req.user.mfaEnabled)
+      return next(new AppError(403, 'Turn on two-step sign-in to continue.', 'MFA_SETUP_REQUIRED'));
     next();
   };
 

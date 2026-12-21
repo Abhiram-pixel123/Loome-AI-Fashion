@@ -12,6 +12,7 @@ export default defineConfig({
       CACHE_TTL_SECONDS: '0', // the cache is tested on its own in scale.test.ts
       METRICS_TOKEN: 'test-metrics-token',
       REDIS_URL: '', // redis.test.ts opts in with TEST_REDIS_URL
+      MFA_REQUIRED_ROLES: '', // mfa.test.ts switches enforcement on for admins
     },
     fileParallelism: false,
     testTimeout: 30_000,

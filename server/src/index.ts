@@ -6,6 +6,8 @@ import { prisma } from './lib/prisma.js';
 import { redis } from './lib/redis.js';
 import { queue, jobsMode } from './jobs/queue.js';
 import { startWorker } from './jobs/worker.js';
+import { closeEvents } from './lib/events.js';
+import { endAllStreams } from './modules/events.js';
 
 /**
  * PROCESS_ROLE decides what this process does:
@@ -32,7 +34,12 @@ const shutdown = async (signal: string) => {
   // Stop taking new requests, let in-flight ones finish (up to 20 s), then close connections.
   const force = setTimeout(() => process.exit(1), 20_000);
   force.unref();
-  await new Promise<void>((r) => (server ? server.close(() => r()) : r()));
+  const closed = new Promise<void>((r) => (server ? server.close(() => r()) : r()));
+  endAllStreams(); // live streams never finish on their own
+  // Their keep-alive sockets turn idle only after server.close() ran its own idle sweep, so sweep again.
+  setTimeout(() => server?.closeIdleConnections(), 100).unref();
+  await closed;
+  await closeEvents();
   await worker?.close();
   await queue?.close();
   redis?.disconnect();

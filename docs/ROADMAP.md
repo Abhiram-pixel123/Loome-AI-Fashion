@@ -11,7 +11,8 @@ Status labels:
 |---|---|---|
 | Registration, login, logout, sessions, refresh rotation, lockout, CSRF, RBAC | Implemented | |
 | Email verification and password reset | Implemented | Sent through the job queue; SMTP driver for real email, console driver in development |
-| MFA (TOTP / phone OTP) | Planned | Schema and session model leave room for it |
+| Two-step sign-in (authenticator app, TOTP) | Implemented | Required for admins by default (`MFA_REQUIRED_ROLES`), optional for customers and sellers. 10 one-time backup codes. Secrets encrypted at rest, codes cannot be replayed |
+| Phone OTP / SMS sign-in | Planned | Needs an SMS provider |
 | Seller onboarding, KYC upload, admin review, verified badge | Implemented | Admin decides manually; no automated KYC provider |
 | Marketplace, filters, search, product page, designer discovery | Implemented | |
 | Loome Studio customization with live pricing | Implemented | |
@@ -21,7 +22,9 @@ Status labels:
 | Order lifecycle (Placed → Delivered), timeline, notifications | Implemented | In-app notifications only; email/SMS/push Planned |
 | Capacity management, queue-aware delivery estimates, auto-pause, alternatives | Implemented | |
 | Quotes (customer request → seller offer → add to cart) | Implemented | |
-| Chat between customer and seller | Implemented | Polling; attachments and real-time sockets Planned |
+| Chat between customer and seller | Implemented | Live updates over server-sent events, shared across API servers via Redis. Private photo attachments, visible only to the two people in the conversation |
+| Live notifications | Implemented | The bell updates without refreshing. Push notifications to phones are Planned |
+| Typing indicators, read receipts updating live | Planned | |
 | Reviews (only after a delivered purchase) | Implemented | |
 | Cancellations and refunds | Prototype | Refund record and status are real; with the mock provider no money moves |
 | Disputes (return, alteration, reproduction) with evidence | Implemented | |
@@ -54,8 +57,8 @@ Status labels:
 ## Next steps after the MVP
 
 1. Test Razorpay in test mode with real keys, and wire the webhook URL.
-2. Add an SMTP or email-provider driver and an S3-compatible storage driver.
-3. Add TOTP MFA for admins and sellers.
+2. ~~Add an SMTP or email-provider driver and an S3-compatible storage driver.~~ Done in the scaling phase.
+3. ~~Add TOTP MFA for admins and sellers.~~ Done: two-step sign-in, required for admins.
 4. Build the 3D Studio renderer (React Three Fiber with glTF garment templates) behind the existing contract.
 5. Deploy: managed Postgres, a container host for the API, a static host/CDN for the client, backups, monitoring, error tracking.
 6. Security review: penetration test, dependency scanning, secret rotation.

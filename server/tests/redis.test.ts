@@ -36,6 +36,22 @@ d('with Redis', () => {
     await w?.close();
     await mods?.queue.queue?.close();
     mods?.redis.disconnect();
+    await (await import('../src/lib/events.js')).closeEvents();
+  });
+
+  it('sends live events through Redis so every API server can deliver them', async () => {
+    const events = await import('../src/lib/events.js');
+    const { createRedis } = await import('../src/lib/redis.js');
+    // A separate connection stands in for another API server listening on the channel.
+    const other = createRedis('test-other-server');
+    const seen = new Promise<string>((resolve) => other.on('message', (_c, raw) => resolve(raw)));
+    await other.subscribe('loome:events');
+    const got = new Promise((resolve) => events.subscribe('user-1', resolve));
+    await new Promise((r) => setTimeout(r, 100)); // let this process's subscriber connect
+    await events.publish('user-1', { type: 'message', conversationId: 'c1', messageId: 'm1' });
+    expect(JSON.parse(await seen)).toMatchObject({ userId: 'user-1', event: { type: 'message' } });
+    expect(await got).toMatchObject({ conversationId: 'c1' });
+    other.disconnect();
   });
 
   it('two separate API instances share one cache', async () => {

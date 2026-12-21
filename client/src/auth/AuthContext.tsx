@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../lib/api';
 import type { User } from '../types';
+import { useLiveEvents } from '../features/live/useLiveEvents';
 
 interface AuthState {
   user: User | null;
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
     retry: false,
   });
+  useLiveEvents(data?.id);
   const value: AuthState = {
     user: data ?? null,
     loading: isLoading,

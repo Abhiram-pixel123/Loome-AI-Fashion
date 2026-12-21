@@ -4,6 +4,7 @@ import { Bell } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { relative } from '../lib/format';
+import { useIsLive } from '../features/live/useLiveEvents';
 
 interface N { id: string; title: string; body: string; link: string | null; readAt: string | null; createdAt: string }
 
@@ -11,7 +12,8 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ items: N[]; unread: number }>('/me/notifications'), refetchInterval: 30_000 });
+  const isLive = useIsLive();
+  const { data } = useQuery({ queryKey: ['notifications'], queryFn: () => api.get<{ items: N[]; unread: number }>('/me/notifications'), refetchInterval: isLive ? 120_000 : 30_000 });
   const readAll = useMutation({ mutationFn: () => api.post('/me/notifications/read-all'), onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }) });
   useEffect(() => {
     const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);

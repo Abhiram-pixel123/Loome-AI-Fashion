@@ -8,6 +8,7 @@ import type { Address, Measurement } from '../types';
 import { useAuth } from '../auth/AuthContext';
 import { useSeo } from '../hooks/useSeo';
 import { Badge, Tabs } from '../components/ui/Misc';
+import { TwoStepSettings } from '../features/security/TwoStepSettings';
 import { Button } from '../components/ui/Button';
 import { Input, Textarea } from '../components/ui/Field';
 import { EmptyState, PageLoader } from '../components/ui/States';
@@ -167,6 +168,7 @@ export function Security() {
   };
   return (
     <div className="grid gap-10 md:grid-cols-2">
+      <div className="md:col-span-2 max-w-xl"><TwoStepSettings /></div>
       <form onSubmit={change} className="space-y-3">
         <h2 className="text-xl">Change password</h2>
         <Input label="Current password" type="password" value={cur} onChange={(e) => setCur(e.target.value)} autoComplete="current-password" />
@@ -177,8 +179,18 @@ export function Security() {
         <h2 className="text-xl">Active sessions</h2>
         <ul className="mt-3 space-y-2 text-sm">{sessions.data?.sessions.map((s) => <li key={s.id} className="rounded-xl border border-line p-3"><p className="truncate">{s.userAgent ?? 'Unknown device'}</p><p className="text-xs text-muted">{s.ip} · signed in {relative(s.createdAt)}</p></li>)}</ul>
         <Button variant="secondary" size="sm" className="mt-3" onClick={async () => { await api.post('/auth/sessions/revoke-all'); toast.success('Signed out of other sessions. You will need to sign in again soon.'); sessions.refetch(); }}>Sign out everywhere</Button>
-        <p className="mt-6 rounded-xl bg-paper-2 p-3 text-xs text-muted">Two-factor authentication (TOTP) is planned. The account model already supports it.</p>
       </div>
+    </div>
+  );
+}
+
+/** The same security tab, as a page inside the seller and admin dashboards. */
+export function SecurityPage() {
+  useSeo('Sign-in security');
+  return (
+    <div>
+      <h1 className="text-3xl">Sign-in security</h1>
+      <div className="mt-8"><Security /></div>
     </div>
   );
 }

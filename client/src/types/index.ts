@@ -2,7 +2,7 @@ export type Role = 'CUSTOMER' | 'SELLER' | 'ADMIN';
 
 export interface User {
   id: string; name: string; email: string; phone?: string | null; role: Role; avatarUrl?: string | null;
-  emailVerified: boolean; mfaEnabled: boolean; createdAt: string;
+  emailVerified: boolean; mfaEnabled: boolean; mfaSetupRequired?: boolean; createdAt: string;
   sellerProfile?: { id: string; slug: string; businessName: string; status: SellerStatus; isVerified: boolean } | null;
 }
 export type SellerStatus = 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';

@@ -23,6 +23,7 @@ import { router as customer } from './modules/customer.js';
 import { router as orders } from './modules/orders.js';
 import { router as payments, webhookRouter } from './modules/payments.js';
 import { router as messages } from './modules/messages.js';
+import { router as events } from './modules/events.js';
 import { router as seller } from './modules/seller.js';
 import { router as admin } from './modules/admin.js';
 import { router as uploads } from './modules/uploads.js';
@@ -110,6 +111,7 @@ export function createApp() {
   app.use('/api/orders', invalidateOnWrite('catalog'), orders);
   app.use('/api/payments', invalidateOnWrite('catalog'), payments);
   app.use('/api/messages', messages);
+  app.use('/api/events', events);
   app.use('/api/seller', invalidateOnWrite('catalog'), seller);
   app.use('/api/admin', invalidateOnWrite('catalog'), admin);
   app.use('/api/uploads', uploads);

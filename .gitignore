@@ -7,3 +7,4 @@ server/storage-test/
 .DS_Store
 .env.production
 dump.rdb
+*.tsbuildinfo

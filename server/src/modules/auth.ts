@@ -2,10 +2,12 @@ import { Router, type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
-import { env, isProd, secureCookies } from '../config/env.js';
+import { env, isProd, mfaRequiredRoles, secureCookies } from '../config/env.js';
+import QRCode from 'qrcode';
+import { decryptSecret, encryptSecret, hashBackupCode, newBackupCodes, newSecret, otpauthUri, verifyTotp } from '../services/mfa.js';
 import { prisma } from '../lib/prisma.js';
 import { ah } from '../lib/http.js';
-import { badRequest, conflict, unauthorized } from '../lib/errors.js';
+import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors.js';
 import { randomToken, sha256 } from '../lib/crypto.js';
 import { uniqueSlug } from '../lib/slug.js';
 import { audit } from '../lib/audit.js';
@@ -86,7 +88,7 @@ export async function publicUser(id: string) {
       sellerProfile: { select: { id: true, slug: true, businessName: true, status: true, isVerified: true } },
     },
   });
-  return { ...u, emailVerified: !!u.emailVerifiedAt };
+  return { ...u, emailVerified: !!u.emailVerifiedAt, mfaSetupRequired: mfaRequiredRoles.includes(u.role) && !u.mfaEnabled };
 }
 
 router.post('/register', authLimiter, validate(registerSchema), ah(async (req, res) => {
@@ -149,10 +151,126 @@ router.post('/login', authLimiter, validate(loginSchema), ah(async (req, res) =>
     await log(false, 'suspended');
     throw unauthorized('This account is suspended. Contact support.');
   }
+  if (user.mfaEnabled) {
+    // Password was right; the session is only issued after the second step.
+    const mfaToken = jwt.sign({ sub: user.id, purpose: 'mfa' }, env.AUTH_SECRET, { expiresIn: '5m', audience: 'loome-mfa', issuer: 'loome' });
+    return res.json({ mfaRequired: true, mfaToken });
+  }
   await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
   await log(true);
   const accessToken = await issueSession(req, res, user.id, user.role);
   res.json({ user: await publicUser(user.id), ...(req.get('x-client') === 'api' ? { accessToken } : {}) });
+}));
+
+// ───────────── Two-step sign-in (authenticator app) ─────────────
+
+type MfaUser = { id: string; mfaSecretEnc: string | null; mfaLastStep: number | null; mfaBackupCodes: string[] };
+
+/** Checks an authenticator code (with replay protection) or a one-time backup code, and records its use. */
+async function checkSecondFactor(user: MfaUser, input: { code?: string; backupCode?: string }) {
+  if (input.code && user.mfaSecretEnc) {
+    const step = verifyTotp(decryptSecret(user.mfaSecretEnc), input.code.replace(/\s/g, ''));
+    if (step === null || (user.mfaLastStep !== null && step <= user.mfaLastStep)) return false;
+    // Conditional update: two requests racing with the same code cannot both succeed.
+    const r = await prisma.user.updateMany({ where: { id: user.id, OR: [{ mfaLastStep: null }, { mfaLastStep: { lt: step } }] }, data: { mfaLastStep: step } });
+    return r.count === 1;
+  }
+  if (input.backupCode) {
+    const h = hashBackupCode(input.backupCode);
+    if (!user.mfaBackupCodes.includes(h)) return false;
+    const r = await prisma.user.updateMany({ where: { id: user.id, mfaBackupCodes: { has: h } }, data: { mfaBackupCodes: user.mfaBackupCodes.filter((c) => c !== h) } });
+    return r.count === 1;
+  }
+  return false;
+}
+
+const secondFactor = {
+  code: z.string().trim().regex(/^\d{3}\s?\d{3}$/, 'Enter the 6-digit code').optional(),
+  backupCode: z.string().trim().min(8).max(20).optional(),
+};
+
+router.post('/login/mfa', authLimiter, validate(z.object({ mfaToken: z.string().min(10), ...secondFactor })), ah(async (req, res) => {
+  let sub: string;
+  try {
+    sub = (jwt.verify(req.body.mfaToken, env.AUTH_SECRET, { audience: 'loome-mfa', issuer: 'loome' }) as { sub: string }).sub;
+  } catch {
+    throw unauthorized('This sign-in attempt expired. Please enter your password again.');
+  }
+  const user = await prisma.user.findFirst({ where: { id: sub, deletedAt: null } });
+  if (!user || !user.mfaEnabled) throw unauthorized('Please sign in again.');
+  const log = (success: boolean, reason?: string) =>
+    prisma.loginEvent.create({ data: { userId: user.id, email: user.email, ip: req.ip, userAgent: req.get('user-agent')?.slice(0, 200), success, reason } });
+  if (user.lockedUntil && user.lockedUntil > new Date()) {
+    await log(false, 'locked');
+    throw unauthorized('Too many failed attempts. Try again in a few minutes.');
+  }
+  if (user.status === 'SUSPENDED') throw unauthorized('This account is suspended. Contact support.');
+  if (!(await checkSecondFactor(user, req.body))) {
+    const failed = user.failedLoginCount + 1;
+    await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: failed, lockedUntil: failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null } });
+    await log(false, 'mfa_failed');
+    throw unauthorized(req.body.backupCode ? 'That backup code is not valid or was already used.' : 'That code is not right. Check the time on your phone and try the newest code.');
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  await log(true, req.body.backupCode ? 'mfa_backup_code' : 'mfa');
+  if (req.body.backupCode) await audit(user.id, 'MFA_BACKUP_CODE_USED', 'user', user.id, {}, req.ip);
+  const accessToken = await issueSession(req, res, user.id, user.role);
+  res.json({ user: await publicUser(user.id), ...(req.get('x-client') === 'api' ? { accessToken } : {}) });
+}));
+
+const mfaUser = (id: string) => prisma.user.findUniqueOrThrow({ where: { id } });
+
+router.get('/mfa', requireAuth, ah(async (req, res) => {
+  const u = await mfaUser(req.user!.id);
+  res.json({ enabled: u.mfaEnabled, enabledAt: u.mfaEnabledAt, backupCodesLeft: u.mfaBackupCodes.length, required: mfaRequiredRoles.includes(u.role) });
+}));
+
+router.post('/mfa/setup', requireAuth, authLimiter, validate(z.object({ password: z.string().min(1).max(128) })), ah(async (req, res) => {
+  const u = await mfaUser(req.user!.id);
+  if (u.mfaEnabled) throw conflict('Two-step sign-in is already on.');
+  if (!(await bcrypt.compare(req.body.password, u.passwordHash))) throw badRequest('Your password is not correct.');
+  const secret = newSecret();
+  await prisma.user.update({ where: { id: u.id }, data: { mfaPendingSecretEnc: encryptSecret(secret) } });
+  const otpauthUrl = otpauthUri(secret, u.email);
+  res.json({ secret: secret.match(/.{1,4}/g)!.join(' '), otpauthUrl, qrDataUrl: await QRCode.toDataURL(otpauthUrl, { margin: 1, width: 220 }) });
+}));
+
+router.post('/mfa/enable', requireAuth, authLimiter, validate(z.object({ code: z.string().trim().regex(/^\d{3}\s?\d{3}$/, 'Enter the 6-digit code') })), ah(async (req, res) => {
+  const u = await mfaUser(req.user!.id);
+  if (u.mfaEnabled) throw conflict('Two-step sign-in is already on.');
+  if (!u.mfaPendingSecretEnc) throw badRequest('Start the setup again.');
+  const step = verifyTotp(decryptSecret(u.mfaPendingSecretEnc), req.body.code.replace(/\s/g, ''));
+  if (step === null) throw badRequest('That code is not right. Check the time on your phone and try the newest code.');
+  const codes = newBackupCodes();
+  await prisma.user.update({
+    where: { id: u.id },
+    data: { mfaEnabled: true, mfaEnabledAt: new Date(), mfaSecretEnc: u.mfaPendingSecretEnc, mfaPendingSecretEnc: null, mfaLastStep: step, mfaBackupCodes: codes.map(hashBackupCode) },
+  });
+  await audit(u.id, 'MFA_ENABLED', 'user', u.id, {}, req.ip);
+  await email.send({ to: u.email, subject: 'Two-step sign-in is on', text: 'Two-step sign-in was turned on for your LOOME account. If this was not you, reset your password and contact support.' });
+  res.json({ ok: true, backupCodes: codes });
+}));
+
+router.post('/mfa/disable', requireAuth, authLimiter, validate(z.object({ password: z.string().min(1).max(128), ...secondFactor })), ah(async (req, res) => {
+  const u = await mfaUser(req.user!.id);
+  if (!u.mfaEnabled) return res.json({ ok: true });
+  if (mfaRequiredRoles.includes(u.role)) throw forbidden('Two-step sign-in is required for your account and cannot be turned off.');
+  if (!(await bcrypt.compare(req.body.password, u.passwordHash))) throw badRequest('Your password is not correct.');
+  if (!(await checkSecondFactor(u, req.body))) throw badRequest('That code is not right.');
+  await prisma.user.update({ where: { id: u.id }, data: { mfaEnabled: false, mfaEnabledAt: null, mfaSecretEnc: null, mfaPendingSecretEnc: null, mfaLastStep: null, mfaBackupCodes: [] } });
+  await audit(u.id, 'MFA_DISABLED', 'user', u.id, {}, req.ip);
+  await email.send({ to: u.email, subject: 'Two-step sign-in is off', text: 'Two-step sign-in was turned off for your LOOME account. If this was not you, reset your password and contact support.' });
+  res.json({ ok: true });
+}));
+
+router.post('/mfa/backup-codes', requireAuth, authLimiter, validate(z.object({ code: secondFactor.code.unwrap() })), ah(async (req, res) => {
+  const u = await mfaUser(req.user!.id);
+  if (!u.mfaEnabled) throw badRequest('Turn on two-step sign-in first.');
+  if (!(await checkSecondFactor(u, { code: req.body.code }))) throw badRequest('That code is not right.');
+  const codes = newBackupCodes();
+  await prisma.user.update({ where: { id: u.id }, data: { mfaBackupCodes: codes.map(hashBackupCode) } });
+  await audit(u.id, 'MFA_BACKUP_CODES_REGENERATED', 'user', u.id, {}, req.ip);
+  res.json({ backupCodes: codes });
 }));
 
 router.post('/refresh', ah(async (req, res) => {

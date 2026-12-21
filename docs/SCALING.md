@@ -26,6 +26,7 @@ LOOME runs as **stateless API servers** behind a load balancer. All shared state
 | Rate limits | Redis | Counters are shared, so limits hold across all servers |
 | Catalog cache | Redis | Product lists, product pages, designers and categories are cached for 60 s. Any write by a seller, admin, order or payment invalidates all of it at once on every server |
 | Background work | Redis queue (BullMQ) + worker processes | Emails and scheduled tasks never slow down a request. Failed jobs retry with backoff. Workers scale independently |
+| Live updates | Redis pub/sub + server-sent events | Each API server holds its own users' open streams. An event published on any server reaches every server, which forwards it to the right browser. Streams close every 10 min so expired sessions cannot keep listening |
 | Files | S3-compatible bucket (AWS S3, Cloudflare R2, MinIO) | The bucket stays private. Public images are served via `/files` with long cache headers, so a CDN can sit in front |
 
 Without `REDIS_URL` (development), everything falls back to in-process behaviour: an in-memory cache, local rate limits, and jobs that run inline. That is only correct for a single process.
@@ -63,6 +64,8 @@ The same images run on Kubernetes, ECS, Fly.io, Railway or Render. Point `DATABA
 | `GET /api/ready` | Readiness: database and Redis reachable (returns 503 otherwise) |
 | `GET /metrics` | Prometheus metrics (request latency by route, cache hits and misses, job outcomes, Node.js runtime). Requires `Authorization: Bearer $METRICS_TOKEN` |
 
+`loome_live_streams` shows how many live-update streams each server holds.
+
 Every response carries an `X-Request-Id` header, which also appears on every log line for that request, so one request can be traced across the load balancer and API logs.
 
 ## Load test results
@@ -91,6 +94,17 @@ BASE=http://localhost:8080 CONN=64 DUR=20 node browse.mjs
 
 The API limits each client IP to 300 requests per minute by default, so a load test from one machine needs `RATE_LIMIT_API_PER_MIN` raised on the API servers.
 
+### Live updates across servers
+
+Same container, 3 API servers behind nginx, 21 Dec 2026. One customer opened 6 live streams; nginx spread them 2 per server. A seller then sent a chat message that one server handled.
+
+| Check | Result |
+|---|---|
+| Streams that received the message | 6 of 6 (all three servers) |
+| Time from send to delivery | 23 to 24 ms |
+| Browser check: seller's open chat showed a customer's new photo message, no refresh | 225 ms |
+| One API server stopped while holding open streams | Exited in 1.6 s; browsers reconnect to the others |
+
 ## Growing further
 
 1. **Database:**
@@ -100,4 +114,4 @@ The API limits each client IP to 300 requests per minute by default, so a load t
 2. **CDN:** put Cloudflare or CloudFront in front of nginx. `/assets/*` and `/files/*` are already marked as long-lived and immutable.
 3. **Search:** product search uses trigram indexes in PostgreSQL. Beyond hundreds of thousands of products, move search to OpenSearch or Meilisearch.
 4. **Payments:** Razorpay webhooks are verified and idempotent, so any API server can receive them.
-5. **Real-time chat:** messages poll today. WebSockets with Redis pub/sub are the next step and fit the same Redis.
+5. **Real-time chat:** done with server-sent events and Redis pub/sub. Every server receives every event today, which is fine for thousands of open streams; past that, switch to one Redis channel per user.

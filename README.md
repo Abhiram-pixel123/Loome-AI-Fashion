@@ -100,7 +100,7 @@ Serve `client/dist` from a static host and proxy `/api` and `/files` to the API,
 See the full table in [docs/ROADMAP.md](docs/ROADMAP.md). In short:
 
 - Payments are simulated by default. The Razorpay adapter has not been tested with live keys.
-- Emails go to the console. MFA and phone OTP are planned.
+- Emails go to the console unless `EMAIL_DRIVER=smtp`. Two-step sign-in with an authenticator app is built (required for admins). Phone OTP is planned.
 - The Studio preview is a 2D illustration, not 3D. 3D is planned.
 - Seller payouts are recorded manually by an admin.
-- Files are stored on local disk in development and in a private Vercel Blob store on Vercel. Image optimization and chat attachments are planned.
+- Files are stored on local disk in development and in a private Vercel Blob store on Vercel. S3-compatible storage is supported. Chat photo attachments are built. Image optimization is planned.

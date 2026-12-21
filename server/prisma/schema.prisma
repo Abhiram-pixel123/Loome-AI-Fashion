@@ -182,46 +182,50 @@ enum FileVisibility {
 // ───────────────────────────── Identity ─────────────────────────────
 
 model User {
-  id               String     @id @default(uuid()) @db.Uuid
-  email            String     @unique
-  phone            String?    @unique
-  passwordHash     String     @map("password_hash")
-  name             String
-  role             Role       @default(CUSTOMER)
-  status           UserStatus @default(ACTIVE)
-  avatarUrl        String?    @map("avatar_url")
-  emailVerifiedAt  DateTime?  @map("email_verified_at")
-  phoneVerifiedAt  DateTime?  @map("phone_verified_at")
-  // MFA architecture (TOTP) — columns exist, enrolment flow is planned
-  mfaEnabled       Boolean    @default(false) @map("mfa_enabled")
-  mfaSecretEnc     String?    @map("mfa_secret_enc")
-  failedLoginCount Int        @default(0) @map("failed_login_count")
-  lockedUntil      DateTime?  @map("locked_until")
-  lastLoginAt      DateTime?  @map("last_login_at")
-  createdAt        DateTime   @default(now()) @map("created_at")
-  updatedAt        DateTime   @updatedAt @map("updated_at")
-  deletedAt        DateTime?  @map("deleted_at")
+  id                  String     @id @default(uuid()) @db.Uuid
+  email               String     @unique
+  phone               String?    @unique
+  passwordHash        String     @map("password_hash")
+  name                String
+  role                Role       @default(CUSTOMER)
+  status              UserStatus @default(ACTIVE)
+  avatarUrl           String?    @map("avatar_url")
+  emailVerifiedAt     DateTime?  @map("email_verified_at")
+  phoneVerifiedAt     DateTime?  @map("phone_verified_at")
+  // Two-step sign-in (TOTP). Secrets are AES-GCM encrypted; backup codes are SHA-256 hashes.
+  mfaEnabled          Boolean    @default(false) @map("mfa_enabled")
+  mfaSecretEnc        String?    @map("mfa_secret_enc")
+  mfaPendingSecretEnc String?    @map("mfa_pending_secret_enc")
+  mfaLastStep         Int?       @map("mfa_last_step") // last accepted time step, blocks code replay
+  mfaBackupCodes      String[]   @default([]) @map("mfa_backup_codes")
+  mfaEnabledAt        DateTime?  @map("mfa_enabled_at")
+  failedLoginCount    Int        @default(0) @map("failed_login_count")
+  lockedUntil         DateTime?  @map("locked_until")
+  lastLoginAt         DateTime?  @map("last_login_at")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+  deletedAt           DateTime?  @map("deleted_at")
 
-  sessions           Session[]
-  tokens             VerificationToken[]
-  customerProfile    CustomerProfile?
-  sellerProfile      SellerProfile?
-  addresses          Address[]
-  measurements       Measurement[]
-  cartItems          CartItem[]
-  favorites          Favorite[]
-  orders             Order[]             @relation("CustomerOrders")
-  payments           Payment[]
-  reviews            Review[]
-  notifications      Notification[]
-  sentMessages       Message[]
-  customerConvos     Conversation[]      @relation("CustomerConversations")
-  auditLogs          AuditLog[]
-  files              FileObject[]
-  quoteRequests      QuoteRequest[]
-  disputes           Dispute[]
-  loginEvents        LoginEvent[]
-  aiRecommendations  AiRecommendation[]
+  sessions          Session[]
+  tokens            VerificationToken[]
+  customerProfile   CustomerProfile?
+  sellerProfile     SellerProfile?
+  addresses         Address[]
+  measurements      Measurement[]
+  cartItems         CartItem[]
+  favorites         Favorite[]
+  orders            Order[]             @relation("CustomerOrders")
+  payments          Payment[]
+  reviews           Review[]
+  notifications     Notification[]
+  sentMessages      Message[]
+  customerConvos    Conversation[]      @relation("CustomerConversations")
+  auditLogs         AuditLog[]
+  files             FileObject[]
+  quoteRequests     QuoteRequest[]
+  disputes          Dispute[]
+  loginEvents       LoginEvent[]
+  aiRecommendations AiRecommendation[]
 
   @@index([role, status])
   @@map("users")
@@ -309,22 +313,22 @@ model Address {
 // Private body measurements: visible only to the owner, and to a seller
 // as a snapshot attached to an order they fulfil.
 model Measurement {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @map("user_id") @db.Uuid
-  label        String    @default("My measurements")
-  unit         String    @default("cm")
-  chest        Decimal?  @db.Decimal(5, 1)
-  waist        Decimal?  @db.Decimal(5, 1)
-  hips         Decimal?  @db.Decimal(5, 1)
-  shoulder     Decimal?  @db.Decimal(5, 1)
-  sleeveLength Decimal?  @map("sleeve_length") @db.Decimal(5, 1)
-  inseam       Decimal?  @db.Decimal(5, 1)
-  height       Decimal?  @db.Decimal(5, 1)
+  id           String     @id @default(uuid()) @db.Uuid
+  userId       String     @map("user_id") @db.Uuid
+  label        String     @default("My measurements")
+  unit         String     @default("cm")
+  chest        Decimal?   @db.Decimal(5, 1)
+  waist        Decimal?   @db.Decimal(5, 1)
+  hips         Decimal?   @db.Decimal(5, 1)
+  shoulder     Decimal?   @db.Decimal(5, 1)
+  sleeveLength Decimal?   @map("sleeve_length") @db.Decimal(5, 1)
+  inseam       Decimal?   @db.Decimal(5, 1)
+  height       Decimal?   @db.Decimal(5, 1)
   notes        String?
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
-  deletedAt    DateTime? @map("deleted_at")
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   cartItems    CartItem[]
 
   @@index([userId])
@@ -334,32 +338,32 @@ model Measurement {
 // ───────────────────────────── Seller ─────────────────────────────
 
 model SellerProfile {
-  id                String       @id @default(uuid()) @db.Uuid
-  userId            String       @unique @map("user_id") @db.Uuid
-  businessName      String       @map("business_name")
-  slug              String       @unique
-  sellerType        SellerType   @default(DESIGNER) @map("seller_type")
-  tagline           String?
-  bio               String?
-  specializations   String[]
-  services          String[]
-  city              String
-  state             String
-  experienceYears   Int          @default(0) @map("experience_years")
-  startingPrice     Int          @default(0) @map("starting_price") // paise
-  pricingInfo       String?      @map("pricing_info")
-  contactEmail      String?      @map("contact_email")
-  contactPhone      String?      @map("contact_phone")
-  avatarUrl         String?      @map("avatar_url")
-  coverUrl          String?      @map("cover_url")
-  status            SellerStatus @default(DRAFT)
-  isVerified        Boolean      @default(false) @map("is_verified")
-  verifiedAt        DateTime?    @map("verified_at")
-  ratingAvg         Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
-  ratingCount       Int          @default(0) @map("rating_count")
-  createdAt         DateTime     @default(now()) @map("created_at")
-  updatedAt         DateTime     @updatedAt @map("updated_at")
-  deletedAt         DateTime?    @map("deleted_at")
+  id              String       @id @default(uuid()) @db.Uuid
+  userId          String       @unique @map("user_id") @db.Uuid
+  businessName    String       @map("business_name")
+  slug            String       @unique
+  sellerType      SellerType   @default(DESIGNER) @map("seller_type")
+  tagline         String?
+  bio             String?
+  specializations String[]
+  services        String[]
+  city            String
+  state           String
+  experienceYears Int          @default(0) @map("experience_years")
+  startingPrice   Int          @default(0) @map("starting_price") // paise
+  pricingInfo     String?      @map("pricing_info")
+  contactEmail    String?      @map("contact_email")
+  contactPhone    String?      @map("contact_phone")
+  avatarUrl       String?      @map("avatar_url")
+  coverUrl        String?      @map("cover_url")
+  status          SellerStatus @default(DRAFT)
+  isVerified      Boolean      @default(false) @map("is_verified")
+  verifiedAt      DateTime?    @map("verified_at")
+  ratingAvg       Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount     Int          @default(0) @map("rating_count")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+  deletedAt       DateTime?    @map("deleted_at")
 
   user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   verifications SellerVerification[]
@@ -863,15 +867,18 @@ model Conversation {
 }
 
 model Message {
-  id             String       @id @default(uuid()) @db.Uuid
-  conversationId String       @map("conversation_id") @db.Uuid
-  senderId       String       @map("sender_id") @db.Uuid
-  body           String
-  attachmentUrl  String?      @map("attachment_url")
-  readAt         DateTime?    @map("read_at")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender         User         @relation(fields: [senderId], references: [id])
+  id               String       @id @default(uuid()) @db.Uuid
+  conversationId   String       @map("conversation_id") @db.Uuid
+  senderId         String       @map("sender_id") @db.Uuid
+  body             String
+  attachmentUrl    String?      @map("attachment_url")
+  // Private photo attachment, readable only by the two people in the conversation.
+  attachmentFileId String?      @map("attachment_file_id") @db.Uuid
+  attachmentFile   FileObject?  @relation(fields: [attachmentFileId], references: [id])
+  readAt           DateTime?    @map("read_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  conversation     Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender           User         @relation(fields: [senderId], references: [id])
 
   @@index([conversationId, createdAt])
   @@map("messages")
@@ -908,6 +915,7 @@ model FileObject {
   createdAt     DateTime             @default(now()) @map("created_at")
   owner         User                 @relation(fields: [ownerId], references: [id])
   verifications SellerVerification[]
+  messages      Message[]
 
   @@index([ownerId, purpose])
   @@map("files")

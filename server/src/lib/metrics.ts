@@ -20,8 +20,12 @@ export const jobEvents = new client.Counter({
   name: 'loome_jobs_total', help: 'Background jobs by name and outcome', labelNames: ['name', 'outcome'], registers: [registry],
 });
 
+/** Open live-update streams on this process (set by modules/events.ts). */
+export const liveStreams = new client.Gauge({ name: 'loome_live_streams', help: 'Open server-sent event streams', registers: [registry] });
+
 /** Records request timings, labelled by the matched route pattern (not the raw URL) to keep label counts small. */
 export function httpMetrics(req: Request, res: Response, next: NextFunction) {
+  if (req.path === '/api/events') return next(); // long-lived stream; counted by liveStreams instead
   const end = httpDuration.startTimer();
   res.on('finish', () => {
     const route = req.route?.path ? `${req.baseUrl}${req.route.path}` : req.baseUrl || 'unmatched';

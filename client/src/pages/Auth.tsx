@@ -45,16 +45,48 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [useBackup, setUseBackup] = useState(false);
+  const done = (user: User) => {
+    setUser(user);
+    const next = sp.get('next');
+    nav(next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(user), { replace: true });
+  };
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      const { user } = await api.post<{ user: User }>('/auth/login', { email, password });
-      setUser(user);
-      const next = sp.get('next');
-      nav(next && next.startsWith('/') && !next.startsWith('//') ? next : homeFor(user), { replace: true });
+      const r = await api.post<{ user?: User; mfaRequired?: boolean; mfaToken?: string }>('/auth/login', { email, password });
+      if (r.mfaRequired && r.mfaToken) { setMfaToken(r.mfaToken); setPassword(''); return; }
+      done(r.user!);
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
+  const submitCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try {
+      const { user } = await api.post<{ user: User }>('/auth/login/mfa', { mfaToken, ...(useBackup ? { backupCode: code } : { code }) });
+      done(user);
+    } catch (err) {
+      const m = (err as Error).message;
+      setError(m);
+      if (/expired|sign in again/i.test(m)) { setMfaToken(null); setCode(''); }
+    } finally { setBusy(false); }
+  };
+  if (mfaToken) return (
+    <Shell title="Enter your code" sub={useBackup ? 'Type one of the backup codes you saved. Each works once.' : 'Open your authenticator app and type the 6-digit code for LOOME.'}>
+      <form onSubmit={submitCode} className="space-y-4" noValidate>
+        <Input key={String(useBackup)} label={useBackup ? 'Backup code' : '6-digit code'} inputMode={useBackup ? 'text' : 'numeric'} autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} maxLength={useBackup ? 20 : 7} />
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        <Button className="w-full" size="lg" loading={busy}>Verify and sign in</Button>
+        <div className="flex justify-between text-sm">
+          <button type="button" className="link text-muted" onClick={() => { setUseBackup(!useBackup); setCode(''); setError(''); }}>{useBackup ? 'Use the app instead' : 'Use a backup code'}</button>
+          <button type="button" className="link" onClick={() => { setMfaToken(null); setCode(''); setError(''); }}>Start over</button>
+        </div>
+      </form>
+    </Shell>
+  );
   return (
     <Shell title="Welcome back" sub="Sign in to continue to LOOME.">
       <form onSubmit={submit} className="space-y-4" noValidate>
