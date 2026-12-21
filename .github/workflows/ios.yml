@@ -1,0 +1,44 @@
+# Checks that the LOOME iOS app compiles (iOS 15+, including iOS 17), using the iOS Simulator SDK.
+# Installing on a real iPhone needs an Apple Developer account for signing: see MOBILE.md.
+name: iOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Deployed LOOME address (default: LOOME_APP_URL variable)"
+        required: false
+  push:
+    branches: [main]
+    paths: ["client/**", ".github/workflows/ios.yml"]
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      LOOME_APP_URL: ${{ inputs.app_url || vars.LOOME_APP_URL || 'https://example.com' }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npx vite build
+      - run: npx cap sync ios
+      - name: Build for the iOS Simulator (no signing)
+        working-directory: client/ios/App
+        run: |
+          xcodebuild -version
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -n 30

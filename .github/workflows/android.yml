@@ -1,0 +1,107 @@
+# Builds the LOOME Android app (APK) and publishes it at a fixed download link:
+#   https://github.com/<owner>/<repo>/releases/download/android-latest/loome-android.apk
+# The app opens your deployed LOOME site, so set the LOOME_APP_URL repository variable
+# (Settings > Secrets and variables > Actions > Variables) to your Vercel address first.
+name: Android app
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_url:
+        description: "Deployed LOOME address, e.g. https://your-app.vercel.app (default: LOOME_APP_URL variable)"
+        required: false
+      publish:
+        description: "Update the public download link"
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: ["client/**", ".github/workflows/android.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # On pushes, build only once the app address is configured.
+    if: github.event_name == 'workflow_dispatch' || vars.LOOME_APP_URL != ''
+    runs-on: ubuntu-latest
+    env:
+      LOOME_APP_URL: ${{ inputs.app_url || vars.LOOME_APP_URL }}
+      LOOME_VERSION_CODE: ${{ github.run_number }}
+      LOOME_VERSION_NAME: 1.0.${{ github.run_number }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the app address
+        run: |
+          if [ -z "$LOOME_APP_URL" ]; then
+            echo "::error::Set the LOOME_APP_URL repository variable to your Vercel address (Settings > Secrets and variables > Actions > Variables), or enter app_url when running this workflow."
+            exit 1
+          fi
+          case "$LOOME_APP_URL" in https://*) ;; *) echo "::error::LOOME_APP_URL must start with https://"; exit 1;; esac
+          echo "Building the app for $LOOME_APP_URL"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - run: npm ci
+      - run: npx vite build
+      - run: npx cap sync android
+
+      - name: Use the signing key, if one is configured
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/loome.jks"
+            echo "LOOME_KEYSTORE_PATH=$RUNNER_TEMP/loome.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the APK
+        working-directory: client/android
+        env:
+          LOOME_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ -n "${LOOME_KEYSTORE_PATH:-}" ]; then
+            ./gradlew --no-daemon assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../loome-android.apk
+          else
+            echo "::notice::No signing key configured, building a debug-signed APK."
+            ./gradlew --no-daemon assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../loome-android.apk
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: loome-android
+          path: client/loome-android.apk
+
+      - name: Publish the download link
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Latest LOOME Android test build (version 1.0.${{ github.run_number }}, commit ${GITHUB_SHA::7}), opening $LOOME_APP_URL. On your phone, download loome-android.apk and open it to install."
+          if ! gh release view android-latest >/dev/null 2>&1; then
+            gh release create android-latest --target "$GITHUB_SHA" --prerelease --title "LOOME Android app (latest test build)" --notes "$NOTES"
+          fi
+          gh release upload android-latest loome-android.apk --clobber
+          gh release edit android-latest --notes "$NOTES"

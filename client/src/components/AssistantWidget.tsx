@@ -26,8 +26,8 @@ export function AssistantWidget() {
   return (
     <>
       {!open && (
-        <button onClick={() => setOpen(true)} className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-sm font-medium text-paper shadow-lift transition hover:-translate-y-0.5" aria-label="Open the LOOME fashion assistant">
-          <Sparkles className="h-4 w-4 text-gold-soft" /> Ask Loome
+        <button onClick={() => setOpen(true)} className="fixed bottom-[calc(0.75rem+var(--tabbar-h))] right-4 z-40 flex md:bottom-[calc(1.25rem+var(--sa-bottom))] md:right-5 items-center gap-2 rounded-full bg-ink p-3.5 text-sm font-medium md:px-4 md:py-3 text-paper shadow-lift transition hover:-translate-y-0.5" aria-label="Open the LOOME fashion assistant">
+          <Sparkles className="h-5 w-5 text-gold-soft md:h-4 md:w-4" /><span className="hidden md:inline">Ask Loome</span>
         </button>
       )}
       {open && <AssistantPanel onClose={() => setOpen(false)} />}
@@ -59,7 +59,7 @@ export function AssistantPanel({ onClose, inline = false }: { onClose?: () => vo
   };
 
   return (
-    <section aria-label="LOOME fashion assistant" className={inline ? 'card flex h-[560px] flex-col overflow-hidden' : 'fixed inset-x-3 bottom-3 z-50 flex h-[min(620px,85vh)] flex-col overflow-hidden rounded-3xl border border-line bg-paper shadow-lift animate-fade-up sm:inset-x-auto sm:right-5 sm:w-[400px]'}>
+    <section aria-label="LOOME fashion assistant" className={inline ? 'card flex h-[560px] flex-col overflow-hidden' : 'fixed inset-x-3 bottom-[calc(0.75rem+var(--sa-bottom))] z-50 flex h-[min(620px,85vh)] flex-col overflow-hidden rounded-3xl border border-line bg-paper shadow-lift animate-fade-up sm:inset-x-auto sm:right-5 sm:w-[400px]'}>
       <header className="flex items-center justify-between border-b border-line px-5 py-4">
         <div>
           <p className="flex items-center gap-2 font-display text-lg"><Sparkles className="h-4 w-4 text-gold" /> Loome Assistant</p>

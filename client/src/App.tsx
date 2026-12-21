@@ -14,6 +14,7 @@ const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const Designers = lazy(() => import('./pages/Designers'));
 const DesignerProfile = lazy(() => import('./pages/DesignerProfile'));
 const Studio = lazy(() => import('./pages/Studio'));
+const GetApp = lazy(() => import('./pages/GetApp'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Checkout = lazy(() => import('./pages/Checkout'));
 const Orders = lazy(() => import('./pages/Orders'));
@@ -80,6 +81,7 @@ const router = createBrowserRouter([
       { path: '/designers', element: S(<Designers />) },
       { path: '/designers/:slug', element: S(<DesignerProfile />) },
       { path: '/studio', element: S(<Studio />) },
+        { path: '/app', element: S(<GetApp />) },
       { path: '/forbidden', element: <NotFound forbidden /> },
       {
         element: <RequireRole roles={['CUSTOMER']} />,

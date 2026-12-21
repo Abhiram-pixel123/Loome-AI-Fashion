@@ -9,6 +9,7 @@ LOOME is a fashion marketplace MVP with three roles: customers, verified sellers
 - Architecture (Phase 0): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Feature status and roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Deploying to Vercel: [DEPLOY.md](DEPLOY.md)
+- Android and iPhone apps: [MOBILE.md](MOBILE.md)
 
 ## Requirements
 

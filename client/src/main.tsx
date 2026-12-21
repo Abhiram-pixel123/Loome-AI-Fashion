@@ -6,6 +6,10 @@ import { AuthProvider } from './auth/AuthContext';
 import { ToastProvider } from './components/ui/Toast';
 import App from './App';
 import './index.css';
+import { captureInstallPrompt, registerServiceWorker } from './features/app/platform';
+
+captureInstallPrompt();
+registerServiceWorker();
 
 const queryClient = new QueryClient({
   defaultOptions: {

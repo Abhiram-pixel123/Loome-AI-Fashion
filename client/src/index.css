@@ -27,7 +27,23 @@
   }
 }
 
+/* Safe areas: notches, status bars and home indicators (installed web app and native app).
+   The native shell injects --safe-area-inset-*; browsers provide env(). */
+:root {
+  --sa-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sa-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sa-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sa-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --tabbar-h: 0px;
+}
+@media (max-width: 767px) {
+  :root { --tabbar-h: calc(3.75rem + var(--sa-bottom)); }
+}
+
 @layer base {
+  body { padding-top: var(--sa-top); padding-left: var(--sa-left); padding-right: var(--sa-right); -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+  /* Keeps page content from showing through the status bar while scrolling. */
+  body::before { content: ''; position: fixed; inset: 0 0 auto 0; height: var(--sa-top); background: var(--color-paper); z-index: 70; }
   html { background: var(--color-paper); color: var(--color-ink); -webkit-font-smoothing: antialiased; }
   body { font-family: var(--font-sans); }
   h1, h2, h3, .font-display { font-family: var(--font-display); font-optical-sizing: auto; letter-spacing: -0.015em; }

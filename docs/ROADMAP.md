@@ -34,7 +34,7 @@ Status labels:
 | Image optimization / CDN | Planned | |
 | Conversion and funnel analytics | Planned | Current analytics count orders, sales and statuses |
 | Premium seller plans, featured listings, promoted placements | Planned | |
-| Mobile apps | Planned | The web app is responsive |
+| Mobile apps | Prototype | Installable web app (Android and iPhone), native Android APK built on GitHub, iOS project ready (needs an Apple Developer account to install). Not yet in Google Play or the App Store |
 
 ## Build phases (10 sprints)
 
