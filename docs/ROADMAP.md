@@ -1,0 +1,59 @@
+# LOOME roadmap and feature status
+
+Status labels:
+- **Implemented:** works end to end in this codebase and is covered by tests or a manual check.
+- **Prototype:** works, but with a simulated or simplified piece.
+- **Planned:** designed for, not built.
+
+## Feature status
+
+| Area | Status | Notes |
+|---|---|---|
+| Registration, login, logout, sessions, refresh rotation, lockout, CSRF, RBAC | Implemented | |
+| Email verification and password reset | Prototype | Tokens are real; emails print to the server log (console driver) |
+| MFA (TOTP / phone OTP) | Planned | Schema and session model leave room for it |
+| Seller onboarding, KYC upload, admin review, verified badge | Implemented | Admin decides manually; no automated KYC provider |
+| Marketplace, filters, search, product page, designer discovery | Implemented | |
+| Loome Studio customization with live pricing | Implemented | |
+| Studio visual preview | Prototype | Parametric 2D SVG, clearly labelled. 3D (React Three Fiber) is Planned |
+| Measurements (private), addresses, favorites, cart | Implemented | |
+| Checkout and payment verification | Prototype | Simulated gateway with real HMAC verification. Razorpay adapter written, not yet tested with live keys |
+| Order lifecycle (Placed → Delivered), timeline, notifications | Implemented | In-app notifications only; email/SMS/push Planned |
+| Capacity management, queue-aware delivery estimates, auto-pause, alternatives | Implemented | |
+| Quotes (customer request → seller offer → add to cart) | Implemented | |
+| Chat between customer and seller | Implemented | Polling; attachments and real-time sockets Planned |
+| Reviews (only after a delivered purchase) | Implemented | |
+| Cancellations and refunds | Prototype | Refund record and status are real; with the mock provider no money moves |
+| Disputes (return, alteration, reproduction) with evidence | Implemented | |
+| Commission (admin setting, snapshotted per order) and settlements | Implemented | Payouts recorded manually by admin; automated payouts Planned |
+| Seller dashboard, analytics, earnings, customers | Implemented | |
+| Admin portal (verification, users, sellers, moderation, orders, payments, refunds, disputes, reviews, audit/security, analytics, settings) | Implemented | |
+| AI shopping assistant | Prototype | Gemini when a key is set, rule-based otherwise; both grounded in catalog data and labelled |
+| Seller AI insights, description draft, price suggestion | Prototype | Rule-based from the seller's own data; Gemini drafts text when configured |
+| File storage | Prototype | Local disk with public/private areas. S3-compatible driver Planned |
+| Image optimization / CDN | Planned | |
+| Conversion and funnel analytics | Planned | Current analytics count orders, sales and statuses |
+| Premium seller plans, featured listings, promoted placements | Planned | |
+| Mobile apps | Planned | The web app is responsive |
+
+## Build phases (10 sprints)
+
+1. **Foundation:** repo, env validation, Prisma schema and migrations, error handling, logging, seed data. *Done*
+2. **Auth and RBAC:** register, login, sessions, CSRF, lockout, verification tokens, role guards. *Done*
+3. **Seller onboarding and verification:** profiles, portfolio, private KYC upload, admin review, badge. *Done*
+4. **Catalog:** categories, products, images, options, inventory, filters, designer pages. *Done*
+5. **Loome Studio:** option model, server-side pricing, 2D renderer behind the renderer contract. *Done*
+6. **Cart, checkout and payments:** provider abstraction, mock + Razorpay adapters, idempotent capture, webhook. *Done (live Razorpay test pending)*
+7. **Orders and capacity:** state machine, timeline, capacity load, delivery estimates, alternatives. *Done*
+8. **Trust:** reviews, cancellations, refunds, disputes, settlements, commission settings. *Done*
+9. **Communication and AI:** chat, notifications, quotes, assistant, seller insights. *Done*
+10. **Hardening:** tests, accessibility, SEO, responsive QA, docs. *Done for MVP*
+
+## Next steps after the MVP
+
+1. Test Razorpay in test mode with real keys, and wire the webhook URL.
+2. Add an SMTP or email-provider driver and an S3-compatible storage driver.
+3. Add TOTP MFA for admins and sellers.
+4. Build the 3D Studio renderer (React Three Fiber with glTF garment templates) behind the existing contract.
+5. Deploy: managed Postgres, a container host for the API, a static host/CDN for the client, backups, monitoring, error tracking.
+6. Security review: penetration test, dependency scanning, secret rotation.

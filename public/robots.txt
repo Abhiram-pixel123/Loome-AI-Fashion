@@ -1,9 +1,0 @@
-User-agent: *
-Allow: /
-Disallow: /account
-Disallow: /studio
-Disallow: /admin
-Disallow: /auth
-Disallow: /cart
-
-Sitemap: https://loom-fashion-ai.lovable.app/sitemap.xml

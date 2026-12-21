@@ -1,1 +1,0 @@
-REVOKE ALL ON FUNCTION public.notify_followers_on_publish() FROM PUBLIC, anon, authenticated;
